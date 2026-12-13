@@ -3,9 +3,16 @@ import SwiftUI
 struct ContentView: View {
     @EnvironmentObject private var store: TodoStore
     @State private var newTitle = ""
+    @State private var addSpin = 0.0
+    @State private var shakes: CGFloat = 0
+    @State private var rainTrigger = 0
     @FocusState private var fieldFocused: Bool
 
     private var remaining: Int { store.items.filter { !$0.isDone }.count }
+    private var progress: Double {
+        store.items.isEmpty ? 0 : Double(store.items.count - remaining) / Double(store.items.count)
+    }
+    private var canAdd: Bool { !newTitle.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         NavigationStack {
@@ -19,35 +26,48 @@ struct ContentView: View {
                         Button(action: addItem) {
                             Image(systemName: "plus.circle.fill")
                                 .font(.title2)
+                                .rotationEffect(.degrees(addSpin))
+                                .scaleEffect(canAdd ? 1.1 : 1)
+                                .animation(.spring(response: 0.3, dampingFraction: 0.5), value: canAdd)
                         }
-                        .disabled(newTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+                        .buttonStyle(.borderless)
+                        .disabled(!canAdd)
+                    }
+                    .modifier(Shake(animatableData: shakes))
+                }
+
+                if !store.items.isEmpty && remaining == 0 {
+                    Section {
+                        AllDoneBanner()
                     }
                 }
 
                 Section {
                     if store.items.isEmpty {
-                        Text("Nothing to do. Enjoy your day!")
-                            .foregroundStyle(.secondary)
+                        EmptyState()
                     }
                     ForEach(store.items) { item in
-                        Button {
-                            withAnimation { store.toggle(item) }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: item.isDone ? "checkmark.circle.fill" : "circle")
-                                    .font(.title3)
-                                    .foregroundStyle(item.isDone ? Color.green : Color.secondary)
-                                Text(item.title)
-                                    .strikethrough(item.isDone)
-                                    .foregroundStyle(item.isDone ? .secondary : .primary)
-                            }
-                        }
+                        TaskRow(item: item) { toggle(item) }
                     }
-                    .onDelete(perform: store.delete)
+                    .onDelete { offsets in
+                        Haptics.impact(.rigid)
+                        withAnimation { store.delete(at: offsets) }
+                    }
                     .onMove(perform: store.move)
                 } header: {
                     if !store.items.isEmpty {
-                        Text("\(remaining) remaining")
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("\(remaining) remaining")
+                                    .contentTransition(.numericText())
+                                Spacer()
+                                Text("\(Int((progress * 100).rounded()))%")
+                                    .contentTransition(.numericText())
+                            }
+                            ProgressBar(value: progress)
+                        }
+                        .textCase(nil)
+                        .padding(.bottom, 4)
                     }
                 }
             }
@@ -56,8 +76,12 @@ struct ContentView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if store.items.contains(where: { $0.isDone }) {
                         Button("Clear Done") {
-                            withAnimation { store.clearCompleted() }
+                            Haptics.impact(.medium)
+                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
+                                store.clearCompleted()
+                            }
                         }
+                        .transition(.opacity.combined(with: .scale))
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -65,10 +89,31 @@ struct ContentView: View {
                 }
             }
         }
+        .overlay(ConfettiRain(trigger: rainTrigger))
+    }
+
+    private func toggle(_ item: TodoItem) {
+        let completing = !item.isDone
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.6)) {
+            store.toggle(item)
+        }
+        if completing && remaining == 0 {
+            Haptics.success()
+            rainTrigger += 1
+        }
     }
 
     private func addItem() {
-        withAnimation { store.add(newTitle) }
+        guard canAdd else {
+            Haptics.error()
+            withAnimation(.linear(duration: 0.4)) { shakes += 1 }
+            return
+        }
+        Haptics.impact(.light)
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) {
+            store.add(newTitle)
+            addSpin += 90
+        }
         newTitle = ""
         fieldFocused = true
     }

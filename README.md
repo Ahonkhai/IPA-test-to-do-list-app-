@@ -4,6 +4,7 @@ A small SwiftUI to-do list app for iOS 16+.
 
 - Add tasks, tap to check them off, swipe to delete, and use Edit to reorder
 - "Clear Done" removes completed tasks
+- Animations: bouncy checkmarks with a confetti pop, an animated strikethrough, a progress bar, a confetti shower when every task is done, a shake when you try to add an empty task, and haptic feedback
 - Tasks are saved on the device
 
 ## Getting the IPA
